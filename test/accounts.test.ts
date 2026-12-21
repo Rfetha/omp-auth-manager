@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unmatchedLimits, apiKeys, maskKey, findAccount, formatLimits, identityKey, loadState, mappedSelector, saveState } from "../src/accounts";
 
-const personal = { position: 1, credentialId: 11, accountId: "acc-1", email: "A@x.com", orgId: "org-p", active: false };
-const team = { position: 2, credentialId: 12, accountId: "acc-1", email: "a@x.com", orgId: "org-t", active: true };
-const other = { position: 3, credentialId: 13, accountId: "acc-2", email: "b@x.com", orgId: "org-b", active: false };
+const personal = { position: 0, credentialId: 11, accountId: "acc-1", email: "A@x.com", orgId: "org-p", active: false };
+const team = { position: 1, credentialId: 12, accountId: "acc-1", email: "a@x.com", orgId: "org-t", active: true };
+const other = { position: 2, credentialId: 13, accountId: "acc-2", email: "b@x.com", orgId: "org-b", active: false };
 const all = [personal, team, other];
 
 test("identityKey_orgScopedProvider_usesEmailAndOrg", () => {
@@ -40,11 +40,11 @@ test("formatLimits_matchingReport_showsUsedPercentAndReset", () => {
 			{ label: "Claude 7 Day", scope: { accountId: "acc-1", orgId: "org-p" }, amount: { usedFraction: 0.1 } },
 		],
 	};
-	expect(formatLimits(other, [report], 0)).toBe("Claude 7 Day %95 (2s 0dk)");
+	expect(formatLimits(other, [report], 0)).toBe("Claude 7 Day %95 (2h 0m)");
 });
 
-test("formatLimits_noMatchingReport_saysUnknown", () => {
-	expect(formatLimits(other, [], 0)).toBe("limit bilinmiyor");
+test("formatLimits_noMatchingReport_saysLimitsUnknown", () => {
+	expect(formatLimits(other, [], 0)).toBe("limits unknown");
 });
 
 test("loadState_missingFile_returnsEmpty_andRoundTrips", () => {
@@ -83,4 +83,21 @@ test("unmatchedLimits_reportWithoutMatchingAccount_isStillShown", () => {
 	];
 	expect(unmatchedLimits([other], reports, 0)).toEqual(["Credits %40"]);
 	expect(unmatchedLimits([], reports, 0)).toEqual(["Credits %40", "Claude 7 Day %50"]);
+});
+
+test("findAccount_number_isOneBased", () => {
+	expect(findAccount(all, "1", {})).toBe(personal);
+	expect(findAccount(all, "0", {})).toBeUndefined();
+});
+
+test("formatLimits_identityOnlyInReportMetadata_matchesTheAccount", () => {
+	const reports = [
+		{
+			metadata: { email: "b@x.com", orgId: "org-b" },
+			limits: [{ label: "Claude 5 Hour", scope: {}, amount: { usedFraction: 0.06 } }],
+		},
+	];
+	expect(formatLimits(other, reports, 0)).toBe("Claude 5 Hour %6");
+	expect(unmatchedLimits([other], reports, 0)).toEqual([]);
+	expect(formatLimits(personal, reports, 0)).toBe("limits unknown");
 });

@@ -19,7 +19,7 @@ test("runAgy_quotaError_throwsWithResetText", async () => {
 });
 
 test("runAgy_emptyOutputWithExitZero_throws", async () => {
-	await expect(runAgy({ ...base, prompt: "empty" }, fake)).rejects.toThrow("boş çıktı");
+	await expect(runAgy({ ...base, prompt: "empty" }, fake)).rejects.toThrow("empty output");
 });
 
 test("runAgy_nonGeminiModel_isRejected", async () => {
@@ -27,5 +27,5 @@ test("runAgy_nonGeminiModel_isRejected", async () => {
 });
 
 test("runAgy_tooLongPrompt_isRejected", async () => {
-	await expect(runAgy({ ...base, prompt: "a".repeat(30_001) }, fake)).rejects.toThrow("uzun");
+	await expect(runAgy({ ...base, prompt: "a".repeat(30_001) }, fake)).rejects.toThrow("too long");
 });

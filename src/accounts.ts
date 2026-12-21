@@ -12,6 +12,7 @@ export interface Account {
 }
 
 export interface Report {
+	metadata?: { accountId?: string; email?: string; orgId?: string };
 	limits: {
 		label: string;
 		scope: { accountId?: string; orgId?: string };
@@ -48,7 +49,7 @@ export function findAccount(
 ): Account | undefined {
 	const aliased = aliases[selector];
 	if (aliased) return accounts.find(a => identityKey(provider, a) === aliased);
-	if (/^\d+$/.test(selector)) return accounts.find(a => a.position === Number(selector));
+	if (/^\d+$/.test(selector)) return accounts.find(a => a.position + 1 === Number(selector));
 	const matches = accounts.filter(a => a.email?.toLowerCase() === selector.toLowerCase());
 	return matches.length === 1 ? matches[0] : undefined;
 }
@@ -65,13 +66,20 @@ export function mappedSelector(map: Record<string, string>, cwd: string): string
 function remaining(ms: number): string {
 	const minutes = Math.max(0, Math.round(ms / 60_000));
 	const hours = Math.floor(minutes / 60);
-	return `${hours}s ${minutes % 60}dk`;
+	return `${hours}h ${minutes % 60}m`;
 }
 
 type Limit = Report["limits"][number];
 
-const belongsTo = (account: Account) => ({ scope }: Limit) =>
-	scope.accountId === account.accountId && (!scope.orgId || scope.orgId === account.orgId);
+const same = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Why: OMP names a report's account in `metadata`; limit scopes often carry no ids at all.
+function belongsTo(account: Account, report: Report, { scope }: Limit): boolean {
+	const owner = report.metadata ?? {};
+	const orgId = owner.orgId ?? scope.orgId;
+	if (orgId && account.orgId && !same(orgId, account.orgId)) return false;
+	return same(owner.accountId ?? scope.accountId, account.accountId) || same(owner.email, account.email);
+}
 
 function describeLimit(now: number) {
 	return ({ label, amount, window }: Limit): string => {
@@ -82,15 +90,16 @@ function describeLimit(now: number) {
 }
 
 export function formatLimits(account: Account, reports: Report[], now: number): string {
-	const lines = reports.flatMap(r => r.limits).filter(belongsTo(account)).map(describeLimit(now));
-	return lines.length ? lines.join(", ") : "limit bilinmiyor";
+	const lines = reports
+		.flatMap(report => report.limits.filter(limit => belongsTo(account, report, limit)))
+		.map(describeLimit(now));
+	return lines.length ? lines.join(", ") : "limits unknown";
 }
 
 /** Limits no listed OAuth account owns, e.g. an API key's credit balance. */
 export function unmatchedLimits(accounts: Account[], reports: Report[], now: number): string[] {
 	return reports
-		.flatMap(r => r.limits)
-		.filter(limit => !accounts.some(account => belongsTo(account)(limit)))
+		.flatMap(report => report.limits.filter(limit => !accounts.some(a => belongsTo(a, report, limit))))
 		.map(describeLimit(now));
 }
 

@@ -1,37 +1,36 @@
 # omp-auth-manager
 
-[OMP (oh-my-pi)](https://github.com/can1357/oh-my-pi) için hesap yöneticisi eklentisi.
-OMP 19.8.6 kaynağına göre yazıldı. **Deneysel:** testler geçiyor ve OMP eklentiyi yüklüyor,
-gerçek hesaplarla komutlar henüz denenmedi.
+Account manager extension for [OMP (oh-my-pi)](https://github.com/can1357/oh-my-pi).
+Written against the OMP 19.8.6 source. **Experimental:** `/auth usage` has been run with a real
+account; account switching and `agy_worker` have not been exercised live yet.
 
-## Kurulum
+## Install
 
 ```
 git clone https://github.com/Rfetha/omp-auth-manager
 omp plugin link ./omp-auth-manager
 ```
 
-Hesapları OMP'nin kendi `/login` komutuyla ekle; aynı sağlayıcı için tekrar tekrar kullanılabilir.
+Add accounts with OMP's own `/login`; run it again for every further account of a provider.
 
-## Komutlar
+## Commands
 
-| Komut | Ne yapar |
+| Command | What it does |
 |---|---|
-| `/auth` veya `/auth usage` | Tüm hesaplar ve kalan limitler |
-| `/auth use <no\|takma ad\|e-posta>` | Oturumu bu OAuth hesabına kilitler |
-| `/auth use key <no>` | API key seçer (yalnız çalışan süreçte) |
-| `/auth auto` | OMP'nin otomatik hesap seçimine döner |
-| `/auth alias <seçici> <ad>` | Takma ad |
-| `/auth map <seçici>` / `unmap` | Klasöre hesap bağlar |
+| `/auth` or `/auth usage` | All accounts and their remaining limits |
+| `/auth use <number\|alias\|email>` | Locks the session to that OAuth account |
+| `/auth use key <number>` | Picks an API key (running process only) |
+| `/auth auto` | Back to OMP's automatic account selection |
+| `/auth alias <selector> <name>` | Names an account |
+| `/auth map <selector>` / `unmap` | Binds a directory to an account |
 
-`agy_worker` aracı, analiz ve inceleme işlerini `agy -p` ile (plan modu, sandbox) bir Gemini
-modeline verir. `agy` kendi girişini kullanır.
+The `agy_worker` tool hands analysis and review tasks to a Gemini model through `agy -p`
+(plan mode, sandbox). `agy` keeps its own login.
 
-## Sınırlar
+## Limits
 
-- Token saklamaz ve taşımaz; yalnız takma ad ve klasör eşlemesini `~/.omp/agent/auth-manager.json`'a yazar.
-- Abonelik girişlerini üçüncü taraf araçta kullanmak sağlayıcının kurallarına aykırı olabilir.
-  Sorumluluk kullanıcıdadır.
+- Stores no tokens. Only aliases and directory mappings, in `~/.omp/agent/auth-manager.json`.
+- Using subscription logins in a third-party tool may break the provider's terms. That is on you.
 
 ## Test
 
