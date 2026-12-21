@@ -59,3 +59,11 @@ test("apply_autoChosen_releasesTheLock", () => {
 	lock.apply(request);
 	expect(allowed.has("s1")).toBe(false);
 });
+
+test("locked_afterApply_reportsTheAccountInUse", () => {
+	const { lock } = setup();
+	lock.apply(request);
+	expect(lock.locked("anthropic", "s1")).toBe(KEY_ONE);
+	lock.apply({ ...request, selector: "gone@x.com" });
+	expect(lock.locked("anthropic", "s1")).toBeUndefined();
+});

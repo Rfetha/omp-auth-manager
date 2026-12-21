@@ -17,12 +17,17 @@ Add accounts with OMP's own `/login`; run it again for every further account of 
 
 | Command | What it does |
 |---|---|
-| `/auth` or `/auth usage` | All accounts and their remaining limits |
-| `/auth use <number\|alias\|email>` | Locks the session to that OAuth account |
-| `/auth use key <number>` | Picks an API key (running process only) |
+| `/auth list` (or `usage`) | All accounts, their limits, which one is in use |
+| `/auth status` | The account serving the current model |
+| `/auth swap [number\|alias\|email]` | Switch account; without an argument, pick from a list |
+| `/auth swap key <number>` | Switch to a stored API key (running process only) |
 | `/auth auto` | Back to OMP's automatic account selection |
-| `/auth alias <selector> <name>` | Names an account |
-| `/auth map <selector>` / `unmap` | Binds a directory to an account |
+| `/auth alias <selector> <name>` | Name an account |
+| `/auth map <selector>` / `unmap` | Bind a directory to an account |
+| `/auth help` | Command help |
+
+If the wanted account cannot serve, requests are blocked rather than sent through another one.
+`/auth swap` applies to the current session; subagents follow the directory mapping.
 
 The `agy_worker` tool hands analysis and review tasks to a Gemini model through `agy -p`
 (plan mode, sandbox). `agy` keeps its own login.

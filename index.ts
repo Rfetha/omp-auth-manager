@@ -3,10 +3,10 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { apiKeys, findAccount, maskKey, formatLimits, identityKey, loadState, mappedSelector, saveState, unmatchedLimits } from "./src/accounts";
 import { runAgy } from "./src/agy";
+import { completions, HELP, pickLabel, resolveVerb } from "./src/commands";
 import { AccountLock, AUTO, type LockResult } from "./src/lock";
 
 const STATE_FILE = join(homedir(), ".omp", "agent", "auth-manager.json");
-const HELP = "/auth [list|usage] | use <number|alias|email> | use key <number> | auto | alias <selector> <name> | map <selector> | unmap. Add/remove accounts: /login, /logout";
 
 export default function (pi: ExtensionAPI) {
 	type Sessions = ExtensionContext["modelRegistry"]["authStorage"]["sessions"];
@@ -33,31 +33,48 @@ export default function (pi: ExtensionAPI) {
 			result = lockFor(ctx).block(provider, sessionId, String(error));
 		}
 		if (!result.ok) {
-			ctx.ui.notify(`auth: ${result.reason}; requests are blocked until /auth use or /auth auto`, "error");
+			ctx.ui.notify(`auth: ${result.reason}; requests are blocked until /auth swap or /auth auto`, "error");
 		}
 		return result;
 	}
 
-	async function list(ctx: ExtensionContext): Promise<string> {
+	const aliasOf = (provider: string, key: string | null) =>
+		Object.entries(loadState(STATE_FILE).aliases[provider] ?? {}).find(([, k]) => k === key)?.[0];
+
+	/** Identity key of the account serving `provider` in this session. */
+	function inUse(ctx: ExtensionContext, provider: string): string | null | undefined {
+		const sessionId = ctx.sessionManager.getSessionId();
+		const locked = lockFor(ctx).locked(provider, sessionId);
+		if (locked) return locked;
+		const active = ctx.modelRegistry.authStorage.oauth.accounts(provider, sessionId).find(a => a.active);
+		return active && identityKey(provider, active);
+	}
+
+	function labels(ctx: ExtensionContext, provider: string): string[] {
+		const current = inUse(ctx, provider);
+		return ctx.modelRegistry.authStorage.oauth.accounts(provider, ctx.sessionManager.getSessionId()).map(account => {
+			const key = identityKey(provider, account);
+			return pickLabel(account, aliasOf(provider, key), !!key && key === current);
+		});
+	}
+
+	async function list(ctx: ExtensionContext, only?: string): Promise<string> {
 		const { credentials, oauth, usage } = ctx.modelRegistry.authStorage;
 		await credentials.reload();
+		apply(ctx);
 		const sessionId = ctx.sessionManager.getSessionId();
-		const state = loadState(STATE_FILE);
 		const reports = (await usage.reports()) ?? [];
 		const stored = credentials.list();
 		const lines: string[] = [];
 		for (const provider of [...new Set(stored.map(c => c.provider))]) {
+			if (only && provider !== only) continue;
 			lines.push(provider);
 			const mine = reports.filter(r => r.provider === provider);
 			const accounts = oauth.accounts(provider, sessionId);
-			for (const account of accounts) {
-				const key = identityKey(provider, account);
-				const alias = Object.entries(state.aliases[provider] ?? {}).find(([, k]) => k === key)?.[0];
-				const choice = lockFor(ctx).chosen(provider, sessionId);
-				const mark = choice === key || (!choice && account.active) ? "*" : " ";
-				const name = [alias, account.email, account.orgName].filter(Boolean).join(" · ");
-				lines.push(` ${mark}${account.position + 1}. ${name}  ${formatLimits(account, mine, Date.now())}`);
-			}
+			labels(ctx, provider).forEach((label, i) => {
+				if (only && !label.endsWith("(in use)")) return;
+				lines.push(` ${label}`, `      ${formatLimits(accounts[i], mine, Date.now())}`);
+			});
 			apiKeys(stored, provider).forEach((key, i) => lines.push(`   key ${i + 1}. ${maskKey(key)}`));
 			for (const limit of unmatchedLimits(accounts, mine, Date.now())) lines.push(`   ${limit}`);
 		}
@@ -65,15 +82,29 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	async function run(args: string, ctx: ExtensionContext): Promise<string> {
-		const [verb = "list", selector, name] = args.trim().split(/\s+/).filter(Boolean);
-		if (verb === "list" || verb === "usage") return list(ctx);
+		const [word, argument, name] = args.trim().split(/\s+/).filter(Boolean);
+		const verb = resolveVerb(word);
+		let selector = argument;
+		if (verb === "help") return HELP;
+		if (verb === "list") return list(ctx);
 		const provider = ctx.model?.provider;
 		if (!provider) return "Select a model first.";
 		const sessionId = ctx.sessionManager.getSessionId();
 		const accounts = ctx.modelRegistry.authStorage.oauth.accounts(provider, sessionId);
+		if (verb === "status") {
+			await ctx.modelRegistry.authStorage.credentials.reload();
+			return `model: ${provider}/${ctx.model?.id}\n${await list(ctx, provider)}`;
+		}
+		if (verb === "swap" && !selector) {
+			const options = labels(ctx, provider);
+			if (!options.length) return `${provider}: no OAuth accounts to swap. Add one with /login.`;
+			const picked = await ctx.ui.select(`Swap ${provider} account`, options);
+			if (!picked) return "Unchanged.";
+			selector = picked.slice(0, picked.indexOf("."));
+		}
 		const state = loadState(STATE_FILE);
 		const { keys, credentials } = ctx.modelRegistry.authStorage;
-		if (verb === "use" && selector === "key") {
+		if (verb === "swap" && selector === "key") {
 			const key = apiKeys(credentials.list(), provider)[Number(name) - 1];
 			if (!key) return `${provider}: no API key number ${name ?? "?"}.`;
 			// Why: an account lock excludes API keys, so it is released first.
@@ -98,7 +129,7 @@ export default function (pi: ExtensionAPI) {
 		const account = selector ? findAccount(accounts, selector, state.aliases[provider] ?? {}, provider) : undefined;
 		const key = account && identityKey(provider, account);
 		if (!account || !key) return `No account, or more than one, matches. ${HELP}`;
-		if (verb === "use") {
+		if (verb === "swap") {
 			keys.removeRuntime(provider);
 			lockFor(ctx).choose(provider, sessionId, key);
 			if (!apply(ctx).ok) return `${provider}: could not lock that account.`;
@@ -121,7 +152,8 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("auth", {
-		description: "Accounts: list usage, select, alias, map to a directory",
+		description: "Accounts: /auth help",
+		getArgumentCompletions: completions,
 		handler: async (args, ctx) => ctx.ui.notify(await run(args, ctx), "info"),
 	});
 

@@ -25,6 +25,7 @@ export class AccountLock<Lease> {
 	#chosen = new Map<string, string>();
 	#defaults = new Map<string, string>();
 	#leases = new Map<string, Lease>();
+	#locked = new Map<string, string>();
 
 	constructor(private sessions: Sessions<Lease>) {}
 
@@ -37,7 +38,13 @@ export class AccountLock<Lease> {
 		return this.#chosen.get(`${provider}:${sessionId}`);
 	}
 
+	/** Identity key this session is currently locked to. */
+	locked(provider: string, sessionId: string): string | undefined {
+		return this.#locked.get(`${provider}:${sessionId}`);
+	}
+
 	block(provider: string, sessionId: string, reason: string): LockResult {
+		this.#locked.delete(`${provider}:${sessionId}`);
 		this.#leases.set(`${provider}:${sessionId}`, this.sessions.restrict(provider, sessionId, []));
 		return { ok: false, reason };
 	}
@@ -49,6 +56,7 @@ export class AccountLock<Lease> {
 			const lease = this.#leases.get(slot);
 			if (lease !== undefined) this.sessions.unrestrict(provider, sessionId, lease);
 			this.#leases.delete(slot);
+			this.#locked.delete(slot);
 			return { ok: true };
 		}
 		if (!choice && !selector && accounts.length === 0) return { ok: true };
@@ -66,6 +74,7 @@ export class AccountLock<Lease> {
 		if (!this.sessions.permits(provider, sessionId, target.credentialId)) {
 			return this.block(provider, sessionId, "OMP refused the account lock");
 		}
+		this.#locked.set(slot, key);
 		if (!choice && !selector) this.#defaults.set(slot, key);
 		return { ok: true };
 	}
