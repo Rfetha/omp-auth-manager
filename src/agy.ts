@@ -13,29 +13,31 @@ export interface AgyTask {
 // Why: Windows caps a command line at 32767 characters.
 const MAX_PROMPT = 30_000;
 
-/** The repository holding `dir`, or `dir` itself outside one. */
+/** The outermost repository holding `dir`, or `dir` itself outside one. */
 function projectRoot(dir: string): string {
+	let root = dir;
 	for (let at = dir; ; at = dirname(at)) {
-		if (existsSync(join(at, ".git"))) return at;
-		if (at === dirname(at)) return dir;
+		if (existsSync(join(at, ".git"))) root = at;
+		if (at === dirname(at)) return root;
 	}
 }
 
 /** Why: Windows looks in the working directory first, so a repo could plant its own `agy.exe`. */
 export function findExecutable(name: string, pathEnv: string, workspace: string): string {
-	const root = projectRoot(realpathSync(workspace));
-	const outside = (file: string) => {
-		const from = relative(root, file);
-		return from === ".." || from.startsWith(`..${sep}`) || isAbsolute(from);
-	};
-	// Why: real paths, so a link that leads back into the repo does not pass.
-	const hit = pathEnv
-		.split(delimiter)
-		.filter(dir => isAbsolute(dir) && existsSync(join(dir, name)))
-		.map(dir => realpathSync(join(dir, name)))
-		.find(outside);
-	if (!hit) throw new Error(`${name} not found on PATH outside the workspace`);
-	return hit;
+	const roots = [projectRoot(realpathSync(workspace)), projectRoot(workspace)];
+	const outside = (file: string) =>
+		roots.every(root => {
+			const from = relative(root, file);
+			return from === ".." || from.startsWith(`..${sep}`) || isAbsolute(from);
+		});
+	for (const dir of pathEnv.split(delimiter)) {
+		const file = join(dir, name);
+		if (!isAbsolute(dir) || !existsSync(file)) continue;
+		// Why: check where the entry sits and where it leads; a repo controls both its files and its links.
+		const real = realpathSync(file);
+		if (outside(join(dir, name)) && outside(real)) return real;
+	}
+	throw new Error(`${name} not found on PATH outside the workspace`);
 }
 
 const agyPath = (workspace: string) =>

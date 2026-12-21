@@ -74,3 +74,16 @@ test("findExecutable_linkPointingIntoRepo_isIgnored", () => {
 	symlinkSync(dirs[0], link, "junction");
 	expect(() => findExecutable("agy.exe", link, cwd)).toThrow("not found");
 });
+
+test("findExecutable_linkInsideRepoPointingOutside_isIgnored", () => {
+	const { cwd, dirs } = repoWith("bin");
+	const link = join(cwd, "tools");
+	symlinkSync(dirs[0], link, "junction");
+	expect(() => findExecutable("agy.exe", link, cwd)).toThrow("not found");
+});
+
+test("findExecutable_binaryInTheOuterRepositoryOfANestedOne_isIgnored", () => {
+	const { cwd, dirs } = repoWith("repo/tools");
+	writeFileSync(join(cwd, ".git"), "gitdir: elsewhere");
+	expect(() => findExecutable("agy.exe", dirs[0], cwd)).toThrow("not found");
+});
