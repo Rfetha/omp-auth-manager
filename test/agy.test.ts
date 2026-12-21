@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { findExecutable, runAgy } from "../src/agy";
@@ -43,4 +43,34 @@ test("findExecutable_binaryPlantedInWorkspaceOrRelativeEntry_isIgnored", () => {
 	const path = [".", workspace, trusted].join(delimiter);
 	expect(findExecutable("agy.exe", path, workspace)).toBe(join(trusted, "agy.exe"));
 	expect(() => findExecutable("agy.exe", [".", workspace].join(delimiter), workspace)).toThrow("not found");
+});
+
+function repoWith(...binDirs: string[]) {
+	const root = mkdtempSync(join(tmpdir(), "oam-"));
+	const make = (name: string) => {
+		const dir = join(root, name);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, "agy.exe"), "");
+		return dir;
+	};
+	mkdirSync(join(root, "repo", ".git"), { recursive: true });
+	mkdirSync(join(root, "repo", "app"), { recursive: true });
+	return { root, cwd: join(root, "repo", "app"), dirs: binDirs.map(make) };
+}
+
+test("findExecutable_binaryElsewhereInTheSameRepository_isIgnored", () => {
+	const { cwd, dirs } = repoWith("repo/tools", "bin");
+	expect(findExecutable("agy.exe", dirs.join(delimiter), cwd)).toBe(join(realpathSync(dirs[1]), "agy.exe"));
+});
+
+test("findExecutable_siblingNamedLikeParentReference_insideRepo_isIgnored", () => {
+	const { cwd, dirs } = repoWith("repo/..bin");
+	expect(() => findExecutable("agy.exe", dirs[0], cwd)).toThrow("not found");
+});
+
+test("findExecutable_linkPointingIntoRepo_isIgnored", () => {
+	const { root, cwd, dirs } = repoWith("repo/tools");
+	const link = join(root, "shortcut");
+	symlinkSync(dirs[0], link, "junction");
+	expect(() => findExecutable("agy.exe", link, cwd)).toThrow("not found");
 });

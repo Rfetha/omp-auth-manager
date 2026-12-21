@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { delimiter, isAbsolute, join, relative, resolve as absolute } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 export interface AgyTask {
 	prompt: string;
@@ -13,17 +13,27 @@ export interface AgyTask {
 // Why: Windows caps a command line at 32767 characters.
 const MAX_PROMPT = 30_000;
 
+/** The repository holding `dir`, or `dir` itself outside one. */
+function projectRoot(dir: string): string {
+	for (let at = dir; ; at = dirname(at)) {
+		if (existsSync(join(at, ".git"))) return at;
+		if (at === dirname(at)) return dir;
+	}
+}
+
 /** Why: Windows looks in the working directory first, so a repo could plant its own `agy.exe`. */
 export function findExecutable(name: string, pathEnv: string, workspace: string): string {
-	const outside = (dir: string) => {
-		const from = relative(absolute(workspace), absolute(dir));
-		return from.startsWith("..") || isAbsolute(from);
+	const root = projectRoot(realpathSync(workspace));
+	const outside = (file: string) => {
+		const from = relative(root, file);
+		return from === ".." || from.startsWith(`..${sep}`) || isAbsolute(from);
 	};
+	// Why: real paths, so a link that leads back into the repo does not pass.
 	const hit = pathEnv
 		.split(delimiter)
-		.filter(dir => isAbsolute(dir) && outside(dir))
-		.map(dir => join(dir, name))
-		.find(existsSync);
+		.filter(dir => isAbsolute(dir) && existsSync(join(dir, name)))
+		.map(dir => realpathSync(join(dir, name)))
+		.find(outside);
 	if (!hit) throw new Error(`${name} not found on PATH outside the workspace`);
 	return hit;
 }
