@@ -30,7 +30,7 @@ If the wanted account cannot serve, requests are blocked rather than sent throug
 `/auth swap` applies to the current session; subagents follow the directory mapping.
 
 The `agy_worker` tool hands analysis and review tasks to a Gemini model through `agy -p`
-(plan mode, sandbox). `agy` keeps its own login.
+(plan mode, sandbox). `agy` keeps its own login; `/auth list` shows its remaining quota.
 
 ## Limits
 

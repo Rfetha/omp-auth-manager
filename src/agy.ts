@@ -1,6 +1,7 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { remaining } from "./accounts";
 
 export interface AgyTask {
 	prompt: string;
@@ -76,4 +77,23 @@ export async function runAgy(task: AgyTask, command?: string[]): Promise<string>
 			else resolve(out.trim());
 		});
 	});
+}
+
+/** Raw `agy usage` table: model group, limit, remaining, reset time, tab separated. */
+export async function agyUsage(cwd: string, command?: string[]): Promise<string> {
+	const [bin, ...prefix] = command ?? [agyPath(cwd)];
+	return new Promise((resolve, reject) => {
+		const options = { cwd, timeout: 30_000 };
+		execFile(bin, [...prefix, "usage"], options, (error, out) => (error ? reject(error) : resolve(out.trim())));
+	});
+}
+
+export function formatAgyUsage(table: string, now: number): string[] {
+	const lines = table.split(/\r?\n/).flatMap(row => {
+		const [group, limit, left, reset] = row.split("\t");
+		if (!left || left === "disabled") return [];
+		const until = reset ? ` (${remaining(Date.parse(reset) - now)})` : "";
+		return [`${group}: ${limit} ${left}${until}`];
+	});
+	return lines.length ? lines : ["quota unknown"];
 }

@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { apiKeys, findAccount, maskKey, formatLimits, identityKey, loadState, mappedSelector, saveState, unmatchedLimits } from "./src/accounts";
-import { runAgy } from "./src/agy";
+import { agyUsage, formatAgyUsage, runAgy } from "./src/agy";
 import { completions, HELP, pickLabel, resolveVerb } from "./src/commands";
 import { AccountLock, AUTO, type LockResult } from "./src/lock";
 
@@ -78,7 +78,17 @@ export default function (pi: ExtensionAPI) {
 			apiKeys(stored, provider).forEach((key, i) => lines.push(`   key ${i + 1}. ${maskKey(key)}`));
 			for (const limit of unmatchedLimits(accounts, mine, Date.now())) lines.push(`   ${limit}`);
 		}
-		return lines.length ? lines.join("\n") : "No stored accounts. Add one with /login.";
+		if (!lines.length) lines.push("No stored accounts. Add one with /login.");
+		if (!only) {
+			// Why: agy keeps its own login, so it is not among OMP's stored accounts.
+			lines.push("agy (worker, signs in with `agy login`)");
+			try {
+				for (const line of formatAgyUsage(await agyUsage(ctx.cwd), Date.now())) lines.push(`   ${line}`);
+			} catch (error) {
+				lines.push(`   not available: ${error instanceof Error ? error.message : error}`);
+			}
+		}
+		return lines.join("\n");
 	}
 
 	async function run(args: string, ctx: ExtensionContext): Promise<string> {

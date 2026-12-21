@@ -63,7 +63,7 @@ export function mappedSelector(map: Record<string, string>, cwd: string): string
 	return hits.length ? map[hits[0]] : undefined;
 }
 
-function remaining(ms: number): string {
+export function remaining(ms: number): string {
 	const minutes = Math.max(0, Math.round(ms / 60_000));
 	const hours = Math.floor(minutes / 60);
 	return `${hours}h ${minutes % 60}m`;

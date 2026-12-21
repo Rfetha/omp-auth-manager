@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { findExecutable, runAgy } from "../src/agy";
+import { agyUsage, findExecutable, formatAgyUsage, runAgy } from "../src/agy";
 
 const fake = [process.execPath, join(import.meta.dir, "fake-agy.ts")];
 const base = { cwd: import.meta.dir, model: "gemini-4-neon-medium", timeoutSec: 30 };
@@ -86,4 +86,25 @@ test("findExecutable_binaryInTheOuterRepositoryOfANestedOne_isIgnored", () => {
 	const { cwd, dirs } = repoWith("repo/tools");
 	writeFileSync(join(cwd, ".git"), "gitdir: elsewhere");
 	expect(() => findExecutable("agy.exe", dirs[0], cwd)).toThrow("not found");
+});
+
+const USAGE = [
+	"Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-23T06:00:00Z",
+	"Gemini Models\tFive Hour Limit Remaining\tdisabled\t",
+	"Claude and GPT models\tWeekly Limit Remaining\t40%\t2026-12-24T00:00:00Z",
+].join("\n");
+
+test("formatAgyUsage_rows_showRemainingAndResetAndSkipDisabled", () => {
+	expect(formatAgyUsage(USAGE, Date.parse("2026-12-23T00:00:00Z"))).toEqual([
+		"Gemini Models: Weekly Limit Remaining 0% (6h 0m)",
+		"Claude and GPT models: Weekly Limit Remaining 40% (24h 0m)",
+	]);
+});
+
+test("formatAgyUsage_unknownOutput_saysSo", () => {
+	expect(formatAgyUsage("Please sign in", 0)).toEqual(["quota unknown"]);
+});
+
+test("agyUsage_runsTheUsageSubcommand", async () => {
+	expect(await agyUsage(import.meta.dir, fake)).toBe("Gemini Models\tWeekly Limit Remaining\t5%");
 });
