@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
-import { runAgy } from "../src/agy";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { findExecutable, runAgy } from "../src/agy";
 
 const fake = [process.execPath, join(import.meta.dir, "fake-agy.ts")];
 const base = { cwd: import.meta.dir, model: "gemini-4-neon-medium", timeoutSec: 30 };
@@ -28,4 +30,17 @@ test("runAgy_nonGeminiModel_isRejected", async () => {
 
 test("runAgy_tooLongPrompt_isRejected", async () => {
 	await expect(runAgy({ ...base, prompt: "a".repeat(30_001) }, fake)).rejects.toThrow("too long");
+});
+
+test("findExecutable_binaryPlantedInWorkspaceOrRelativeEntry_isIgnored", () => {
+	const root = mkdtempSync(join(tmpdir(), "oam-"));
+	const workspace = join(root, "repo");
+	const trusted = join(root, "bin");
+	for (const dir of [workspace, trusted]) {
+		mkdirSync(dir);
+		writeFileSync(join(dir, "agy.exe"), "");
+	}
+	const path = [".", workspace, trusted].join(delimiter);
+	expect(findExecutable("agy.exe", path, workspace)).toBe(join(trusted, "agy.exe"));
+	expect(() => findExecutable("agy.exe", [".", workspace].join(delimiter), workspace)).toThrow("not found");
 });
